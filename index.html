@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>소수점 칸수 계산기</title>
+<meta name="claude:search" content="모의지원 칸수(0~9칸) 안에서 내 순위를 반영해 5.7칸처럼 소수점 칸수를 계산하는 계산기입니다. 칸, 그 칸에 있는 인원, 칸 안의 내 등수를 넣으면 배터리 모양 게이지와 큰 숫자로 결과를 보여줍니다. 정시 원서 상담용 칸수 세분화 도구.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 차분하고 정확한 상담 도구
+   IDEA: 모의지원 화면의 배터리 칸 게이지를 확대한 계측기
+   PICTURE: 9칸 배터리가 소수점까지 차오르고, 옆에 큰 결과 숫자
+   COLOUR and TYPE: 흰 바탕·짙은 잉크, 칸은 한 가지 초록 / IBM Plex Sans KR
+   LAYOUT: 상단 제목, 결과(배터리+숫자) 넓게, 아래 입력, 그 아래 칸 안 위치 줄과 계산 방법 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1417);--ink:light-dark(#12181c,#e8eef1);--mute:light-dark(#5b6770,#97a4ad);--line:light-dark(#dde3e7,#273138);--panel:light-dark(#f3f6f8,#172026);--acc:light-dark(#0f6e5a,#3fc9a6);--warn:light-dark(#c2410c,#fb923c);--bad:light-dark(#b91c1c,#f87171)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 8px;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px}
+p{margin:0}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center;margin-top:24px;padding:clamp(18px,3vw,32px);background:var(--panel);border-radius:18px}
+.bat{display:flex;align-items:stretch;gap:8px;height:clamp(90px,14vw,140px)}
+.cells{flex:1;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;padding:7px;border:3px solid var(--ink);border-radius:14px}
+.cell{position:relative;border-radius:5px;background:var(--line);overflow:hidden}
+.cell i{position:absolute;inset:0 auto 0 0;width:0;background:var(--c,var(--acc));transition:width .45s ease}
+.cap{width:12px;align-self:center;height:40%;background:var(--ink);border-radius:0 5px 5px 0}
+.scale{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;padding:4px 30px 0 10px;font-size:13px;color:var(--mute);text-align:center}
+.res{text-align:center}
+.big{font-size:clamp(64px,11vw,112px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:.35em;font-weight:600;margin-left:4px}
+.sub{margin-top:10px;font-size:15px}
+@media(max-width:700px){.hero{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
+</style>
+<section class="band">
+  <div class="wrap">
+    <h1>칸 안에서 몇 등인지까지 반영한 소수점 칸수</h1>
+    <p class="mute">같은 5칸이라도 그 칸의 1등과 꼴찌는 다릅니다. 칸, 그 칸의 인원, 칸 안의 내 순위를 넣으면 5.7칸처럼 세분화해 줍니다.</p>
+    <div class="hero">
+      <div>
+        <div class="bat" aria-hidden="true"><div class="cells" id="cells"></div><div class="cap"></div></div>
+        <div class="scale" id="scale"></div>
+      </div>
+      <div class="res" aria-live="polite">
+        <div class="big"><span id="out">5.7</span><small>칸</small></div>
+        <p class="sub mute" id="sub"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.form{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:end}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:8px}
+.kans{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px}
+.kans button{height:46px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;font:600 16px inherit;font-family:inherit;cursor:pointer}
+.kans button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=number]{width:100%;height:46px;padding:0 14px;font:600 18px inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;font-variant-numeric:tabular-nums}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.err{color:var(--bad);font-size:14px;margin-top:10px;min-height:1.4em}
+@media(max-width:760px){.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.form>div:first-child{grid-column:1/-1}}
+@media(max-width:420px){.kans{grid-template-columns:repeat(5,minmax(0,1fr))}}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <div class="form">
+      <div>
+        <label id="kl">내 칸</label>
+        <div class="kans" id="kans" role="group" aria-labelledby="kl"></div>
+      </div>
+      <div><label for="n">이 칸에 있는 인원</label><input id="n" type="number" min="1" step="1" inputmode="numeric" value="10"></div>
+      <div><label for="r">칸 안에서 내 순위</label><input id="r" type="number" min="1" step="1" inputmode="numeric" value="3"></div>
+    </div>
+    <p class="err" id="err"></p>
+  </div>
+</section>
+
+<style>
+.line{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600;background:var(--panel);color:var(--mute);border:1.5px solid var(--line)}
+.dot.me{background:var(--acc);color:#fff;border-color:var(--acc)}
+.track{position:relative;height:14px;background:var(--panel);border:1.5px solid var(--line);border-radius:999px;margin-top:8px}
+.track b{position:absolute;top:-7px;width:4px;height:24px;background:var(--acc);border-radius:2px;transform:translateX(-2px)}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px}
+.how{margin-top:28px;padding-top:24px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.f{font-size:18px;font-weight:600;padding:12px 16px;background:var(--panel);border-radius:10px;margin:8px 0;white-space:nowrap;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+tr.me td{color:var(--acc);font-weight:700}
+@media(max-width:700px){.how{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2 id="lt">이 칸 안에서 내 위치</h2>
+    <p class="mute" style="font-size:15px">왼쪽이 이 칸의 꼴찌(아래 칸 경계), 오른쪽이 1등(위 칸 경계)입니다.</p>
+    <div id="pos"></div>
+    <div class="how">
+      <div>
+        <h2>계산 방법</h2>
+        <div class="f">칸 + (인원 − 내 순위) ÷ 인원</div>
+        <p class="mute" style="font-size:15px">내 아래에 몇 명이 있는지를 그 칸 안의 비율로 바꿔 소수점에 더합니다. 예) 5칸에 10명, 3등 → 5 + 7÷10 = 5.7칸. 1등이면 5.9칸, 꼴찌면 5.0칸이 됩니다.</p>
+      </div>
+      <div>
+        <h2>이 칸의 순위별 칸수</h2>
+        <div id="tbl"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const st={k:5,n:10,r:3};
+try{const s=JSON.parse(localStorage.getItem('kanCalc')||'null');if(s&&s.k>=0&&s.k<=9&&s.n>=1&&s.r>=1)Object.assign(st,s)}catch(e){}
+$('n').value=st.n;$('r').value=st.r;
+$('kans').innerHTML=Array.from({length:10},(_,i)=>`<button type="button" data-k="${i}">${i}</button>`).join('');
+$('cells').innerHTML=Array.from({length:9},()=>'<div class="cell"><i></i></div>').join('');
+$('scale').innerHTML=Array.from({length:9},(_,i)=>`<span>${i+1}</span>`).join('');
+const fmt=v=>(Math.round(v*100)/100).toFixed(2).replace(/0$/,'').replace(/\.0$/,'.0');
+const val=(k,n,r)=>k+(n-r)/n;
+function render(){
+  for(const b of $('kans').children)b.setAttribute('aria-pressed',+b.dataset.k===st.k);
+  const n=parseInt($('n').value,10),r=parseInt($('r').value,10);
+  let msg='';
+  if(!(n>=1))msg='이 칸의 인원을 1명 이상으로 입력해 주세요.';
+  else if(!(r>=1))msg='내 순위를 1등 이상으로 입력해 주세요.';
+  else if(r>n)msg=`순위는 인원(${n}명)보다 클 수 없어요.`;
+  $('err').textContent=msg;
+  if(msg)return;
+  st.n=n;st.r=r;
+  try{localStorage.setItem('kanCalc',JSON.stringify(st))}catch(e){}
+  const v=val(st.k,n,r);
+  $('out').textContent=fmt(v);
+  $('cells').querySelectorAll('i').forEach((el,i)=>{el.style.width=Math.max(0,Math.min(1,v-i))*100+'%'});
+  const above=r-1,below=n-r;
+  $('sub').textContent=`${st.k}칸 ${n}명 중 ${r}등 · 내 위 ${above}명, 내 아래 ${below}명`+(st.k<9?` · ${st.k+1}칸까지 ${fmt(st.k+1-v)}칸`:'');
+  $('lt').textContent=`${st.k}칸 안에서 내 위치`;
+  if(n<=40){
+    $('pos').innerHTML='<div class="line">'+Array.from({length:n},(_,i)=>{const rank=n-i;return `<span class="dot${rank===r?' me':''}" title="${rank}등">${rank}</span>`}).join('')+'</div>';
+  }else{
+    $('pos').innerHTML=`<div class="track"><b style="left:${(n-r)/n*100}%"></b></div><div class="ends"><span>${n}등 · ${st.k}.0칸</span><span>1등 · ${fmt(val(st.k,n,1))}칸</span></div>`;
+  }
+  const ranks=n<=12?Array.from({length:n},(_,i)=>i+1):[...new Set([1,2,3,Math.ceil(n/4),Math.ceil(n/2),Math.ceil(n*3/4),r,n])].sort((a,b)=>a-b);
+  $('tbl').innerHTML='<table><thead><tr><th>칸 안 순위</th><th>소수점 칸수</th></tr></thead><tbody>'+ranks.map(x=>`<tr class="${x===r?'me':''}"><td>${x}등${x===r?' (나)':''}</td><td>${fmt(val(st.k,n,x))}칸</td></tr>`).join('')+'</tbody></table>';
+}
+$('kans').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.k=+b.dataset.k;render()});
+$('n').addEventListener('input',render);$('r').addEventListener('input',render);
+render();
+}
+</script>
+</body>
+</html>
